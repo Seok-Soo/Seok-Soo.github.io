@@ -36,6 +36,10 @@
 .case-stages dt{font-size:.86rem;font-weight:750}
 .case-stages dd{margin:0;font-size:.98rem;line-height:1.85;word-break:keep-all;overflow-wrap:anywhere}
 .case-stages .solution dt{color:var(--accent)}
+.case-note{margin:20px 0 0 37px;color:var(--muted);font-size:.84rem;line-height:1.8;word-break:keep-all;overflow-wrap:anywhere}
+.case-note summary{width:fit-content;max-width:100%;padding:6px 0;cursor:pointer}
+.case-note summary:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:2px}
+.case-note p{margin:8px 0 0}
 .key-results li strong,.case-stages dd strong{font-weight:800;color:var(--text)}
 .case-stages .solution dd strong{color:#ad4038}
 .case-footer{display:block;width:100%;margin:0;border:0;padding:20px 0 0;color:var(--muted);font-size:.78rem}
@@ -48,7 +52,7 @@
  .case-logo{flex-basis:44px;width:44px;height:44px}
  .project-heading{flex-basis:calc(100% - 60px)}
  .key-results{grid-template-columns:1fr;gap:12px}
- .case-stages{margin-left:0}
+ .case-stages,.case-note{margin-left:0}
  .case-stages>div{grid-template-columns:1fr;gap:5px}
  .case-heading h3{font-size:1.15rem}
 }

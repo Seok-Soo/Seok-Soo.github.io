@@ -14,7 +14,7 @@
       document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#17161c' : '#ffffff';
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=20261116-5">
+  <link rel="stylesheet" href="styles.css?v=20261116-6">
 </head>
 <body>
   <a class="skip-link" href="#content">본문으로 바로가기</a>
@@ -200,14 +200,17 @@
             </dl>
           </section>
           <section class="project-case" aria-labelledby="getddo-case-3">
-            <header class="case-heading"><span aria-hidden="true">03</span><div><h3 id="getddo-case-3">반복 초과 응모 요청의 차단과 근거 보존</h3><p>Redis·Lua 판정 · 최초 차단 저널 · DB 저장 재시도 · 관리자 조회</p></div></header>
+            <header class="case-heading"><span aria-hidden="true">03</span><div><h3 id="getddo-case-3">반복 초과 응모 요청의 차단과 근거 보존</h3><p>요청 집계·차단 판정 · 최초 차단 근거 보존 · DB 저장 재시도 · 관리자 조회</p></div></header>
             <dl class="case-stages">
               <div><dt>문제</dt><dd>응모 악용 가능성을 고려해 일반 요청 제한을 반복 초과하는 요청에 대한 대응이 필요하다고 판단했습니다. 차단 만료나 DB 저장 실패 후에도 관리자가 최초 판정 근거를 확인할 수 있어야 했습니다.</dd></div>
-              <div class="solution"><dt>해결</dt><dd><strong>Redis·단일 Lua 평가</strong>로 사용자·이벤트별 요청 제한, 거절 누적, 최초 일시 차단을 연결했습니다. 차단 중 요청은 종료 시각과 이력을 늘리지 않고, 최초 ID·시각·근거는 별도 저널에 보존했습니다.</dd></div>
-              <div><dt>복구</dt><dd><strong>건별 DB 커밋 후에만 저장 완료를 표시</strong>하고, 같은 ID 재전달은 저장 필드·JSON 근거까지 대조했습니다. 실패는 제한 재시도 후 오전 6시(KST) 배치로 넘기며 관리자 목록·상세 조회에 연결했습니다.</dd></div>
+              <div class="solution"><dt>해결</dt><dd><strong>Redis에 사용자별 요청 횟수와 차단 상태를 공유</strong>하고, 요청 집계부터 차단 판정까지 <strong>Lua 스크립트로 한 번에 처리</strong>해 동시 요청이 중간에 끼어들어 중복 집계·차단하는 것을 방지했습니다. 차단 중 요청은 종료 시각과 이력을 늘리지 않고, 최초 ID·시각·근거는 별도 저널에 보존했습니다.</dd></div>
               <div><dt>평가</dt><dd>응모 HTTP → Redis 차단 → 정기 작업자의 DB 저장 → 관리자 조회와 동일 ID 동시 전달을 다룬 통합 테스트를 추가했습니다. 최종 PR에서 <strong>API·DB·Redis 통합 테스트를 포함한 CI 빌드 성공</strong>을 확인했습니다.</dd></div>
               <div><dt>고찰</dt><dd>적용 범위는 <strong>빈도 제한을 반복 초과한 응모 요청의 일시 차단</strong>입니다. Redis 장애 시 요청을 통과시키며, Redis 전체 유실 시 미저장 이력이 사라질 수 있습니다. 응모권 부정수급 전반의 방지나 실제 피해 감소율을 검증한 결과는 아닙니다.</dd></div>
             </dl>
+            <details class="case-note">
+              <summary>차단 이력 저장과 재시도 자세히 보기</summary>
+              <p>사용자를 차단한 기록은 DB에 저장해 관리자가 확인할 수 있도록 했습니다. 저장에 실패하면 일정 간격으로 다시 시도하고, 계속 실패한 기록은 매일 오전 6시(KST)에 다시 저장하도록 했습니다. 저장 완료 여부가 전달되지 않아 같은 기록이 다시 들어오더라도, 이미 저장된 내용과 비교해 중복 저장을 방지했습니다.</p>
+            </details>
           </section>
         </div>
         <footer class="case-footer"><p><strong>사용 기술</strong>Java 21 · Spring Boot · Spring Data JPA · MySQL · Redis · Lua · Flyway · JUnit · Testcontainers</p><nav aria-label="GETDDO 근거 자료"><a href="https://github.com/Uplus-GETDDO/getddo-be" target="_blank" rel="noreferrer">백엔드 저장소 ↗</a><a href="https://github.com/Uplus-GETDDO/getddo-be/blob/756062855a7f339327753c656738981f433b4d54/docs/03-database/drawing-snapshot-batching.md" target="_blank" rel="noreferrer">저장 배치 측정 근거 ↗</a><a href="https://github.com/Uplus-GETDDO/getddo-be/pull/195" target="_blank" rel="noreferrer">재추첨 배치 PR ↗</a><a href="https://github.com/Uplus-GETDDO/getddo-be/pull/193" target="_blank" rel="noreferrer">관리자 조회 PR ↗</a><a href="https://github.com/Uplus-GETDDO/getddo-be/pull/159" target="_blank" rel="noreferrer">응모 차단 PR ↗</a><a href="https://github.com/Uplus-GETDDO/getddo-be/pull/172" target="_blank" rel="noreferrer">차단 이력 저장·복구 PR ↗</a></nav></footer>

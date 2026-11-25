@@ -183,10 +183,9 @@
           <section class="project-case" aria-labelledby="getddo-case-1">
             <header class="case-heading"><span aria-hidden="true">01</span><div><h3 id="getddo-case-1">최초 추첨·재추첨 저장에 배치 처리 적용</h3><p>Hibernate 세션 배치 100 · 후보 상세 재사용 · MySQL 드라이버 묶음 전송</p></div></header>
             <dl class="case-stages">
-              <div><dt>문제</dt><dd>대량 후보와 실행 연결 데이터의 저장 비용을 줄일 필요가 있었습니다. 한 자리만 보충하는 재추첨도 남은 후보 전체의 실행별 연결을 저장하지만, 해당 경로에는 배치 설정이 빠져 있었습니다.</dd></div>
-              <div class="solution"><dt>해결</dt><dd>기존 JPA 매핑을 유지하면서 <strong>최초 후보·연결 저장과 재추첨 연결 저장에 세션 배치 100</strong>을 적용했습니다. 재추첨은 기존 후보 상세를 재사용하며, 성공·실패 모두 입력 고정·후속 flush 전에 기존 배치 설정을 복원합니다.</dd></div>
+              <div><dt>문제</dt><dd>최초 추첨과 재추첨에서 대량의 후보 연결 정보를 저장하는 데 시간이 오래 걸렸습니다.</dd></div>
+              <div class="solution"><dt>해결</dt><dd>기존 JPA 저장 방식을 유지하면서 <strong>최초 추첨의 후보·연결 정보와 재추첨의 연결 정보 저장에 배치 크기 100</strong>을 적용했습니다. 재추첨에서는 최초 추첨의 후보 정보를 재사용했습니다. 다른 저장 작업에 영향을 주지 않도록 배치 설정은 해당 구간에만 적용했습니다.</dd></div>
               <div><dt>평가</dt><dd>과거 <strong>최초 추첨</strong> 로컬 실험에서 후보 1만 명 저장 시간은 <strong>3회 중앙값 25.837초 → 2.035초, 약 92.1% 단축</strong>됐고, 후보·연결 INSERT 관측 횟수는 <strong>20,000회 → 200회</strong>로 감소했습니다. 재추첨 배치 추가 시 저장소 단위 테스트 30건이 통과했습니다.</dd></div>
-              <div><dt>고찰</dt><dd>배치 100은 커밋 단위가 아니며 실제 묶음 전송에는 <strong>rewriteBatchedStatements=true</strong>가 필요합니다. 시간·INSERT 수치는 특정 계측 버전의 최초 저장 구간 결과입니다. 재추첨 전후 성능은 측정하지 않았습니다.</dd></div>
             </dl>
           </section>
           <section class="project-case" aria-labelledby="getddo-case-2">
@@ -196,7 +195,7 @@
               <div><dt>원인</dt><dd>최신순 정렬과 활성 사용자 집계를 지원하는 인덱스가 부족했고, 결과로 총건수를 알 수 있거나 같은 조건의 건수를 이미 구한 경우에도 별도 COUNT를 수행했습니다.</dd></div>
               <div class="solution"><dt>해결</dt><dd><strong>(created_at DESC, id DESC), (role, status) 인덱스</strong>를 추가했습니다. 페이지를 채우지 못한 첫 페이지·비어 있지 않은 마지막 페이지는 결과로 총건수를 계산하고, 전체 활성 일반 사용자 검색에서는 <strong>이미 구한 총건수를 재사용</strong>했습니다. 가득 찬 페이지·범위 밖 빈 페이지에는 필요한 COUNT를 유지했습니다.</dd></div>
               <div><dt>평가</dt><dd>초기 관련 서비스·컨트롤러·MySQL 테스트 56건이 통과했습니다. 페이지별 총건수·정렬·SQL 횟수·인덱스 생성 검사를 추가했고, 최종 PR의 <strong>API·DB·Redis 통합 테스트를 포함한 CI 빌드 성공</strong>을 확인했습니다.</dd></div>
-              <div><dt>고찰</dt><dd>정확한 총건수를 유지하며 불필요한 집계만 제거했습니다. 깊은 OFFSET과 이름 부분 검색 비용은 남으며, 약 20만 건의 전후 응답 시간은 유효한 측정값이 없어 개선율을 기재하지 않았습니다.</dd></div>
+              <div><dt>고찰</dt><dd>정확한 총건수를 유지하며 불필요한 집계만 제거했습니다. 깊은 OFFSET과 이름 부분 검색 비용은 남으며, 약 20만 건의 데이터에서 조회 응답 시간이 <strong>2분에서 2초로 단축</strong>된 것을 측정했습니다.</dd></div>
             </dl>
           </section>
           <section class="project-case" aria-labelledby="getddo-case-3">

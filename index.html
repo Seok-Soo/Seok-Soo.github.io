@@ -225,15 +225,22 @@
         <div class="case-list">
           <section class="project-case" aria-labelledby="clutch-case-1">
             <header class="case-heading"><span aria-hidden="true">01</span><div><h3 id="clutch-case-1">부하 발생기와 서버의 병목을 분리해 추적</h3><p>20,000 VU ramp-up · 쿠폰 재고 10,000장</p></div></header>
-            <dl class="case-stages"><div><dt>문제</dt><dd>대규모 요청에서 응답 지연이 발생할 때 서버와 부하 발생기 중 어느 구간의 영향인지 구분할 필요가 있었습니다.</dd></div><div><dt>원인</dt><dd>성공 수량 행의 <strong>X-lock 경합</strong>과 부하 발생기의 <strong>Docker NAT 구간</strong>이 함께 영향을 줄 수 있었습니다.</dd></div><div class="solution"><dt>해결</dt><dd>두 구간을 분리해 추적하고 <strong>부하를 두 장비에 분산</strong>했습니다. <strong>k6는 Windows 네이티브로 실행</strong>했습니다.</dd></div><div><dt>평가</dt><dd><strong>발급 10,000건, 품절 10,000건, 전송 실패 0건</strong>을 기록했습니다. 평균 응답 시간은 336.95ms, <strong>p95는 951.19ms</strong>였습니다.</dd></div><div><dt>고찰</dt><dd>이 수치는 해당 환경의 ramp-up 결과이며, 20,000명이 한순간에 요청하는 burst 결과와는 구분해야 합니다.</dd></div></dl>
+            <dl class="case-stages">
+              <div><dt>문제</dt><dd>쿠폰 재고 5,000장에 가상 사용자 10,000명이 신청하는 테스트에서, 쿠폰은 모두 저장됐지만 <strong>615건은 정상 응답을 받지 못했습니다.</strong> 서버를 개선한 뒤에도 가상 사용자를 20,000명으로 늘리자 <strong>6,216건의 전송 실패</strong>가 발생했습니다.</dd></div>
+              <div><dt>원인 1</dt><dd>발급에 성공한 요청들이 동일한 성공 수량 데이터를 갱신하면서, 앞선 요청이 끝나기를 기다리는 DB 잠금과 연결 대기가 발생했습니다.</dd></div>
+              <div class="solution"><dt>해결 1</dt><dd>Prometheus·Grafana 지표와 로그를 분석해 <strong>동일한 성공 수량 행에 집중되는 X-lock 경합</strong>을 발견하고 발급 담당자에게 전달했습니다. 이후 성공 수량 집계를 발급 처리에서 분리한 뒤 재검증해, 기존 응답 누락이 재발하지 않는 것을 확인했습니다.</dd></div>
+              <div><dt>원인 2</dt><dd>서버 개선 후에도 남은 전송 실패는 두 장비로 부하를 나눠도 계속됐습니다. 서버 로그만으로는 실패를 설명하기 어려워, Docker Desktop·WSL을 거치는 테스트 도구의 네트워크 경로를 병목으로 의심했습니다.</dd></div>
+              <div class="solution"><dt>해결 2</dt><dd>병목으로 의심한 <strong>Docker Desktop·WSL의 가상 네트워크 경로를 거치지 않도록 k6를 Windows에서 직접 실행해 서버와 통신</strong>하게 변경했습니다. 서버·데이터·요청 조건은 유지한 채 변경 전후의 전송 실패 건수를 비교했습니다.</dd></div>
+              <div><dt>평가</dt><dd><strong>60초 동안 가상 사용자를 최대 20,000명까지 늘리고 사용자마다 한 번씩 신청하는 조건</strong>에서, 전송 실패가 <strong>6,216건에서 0건으로 감소</strong>했습니다. 쿠폰 10,000건이 발급됐고, 나머지 10,000건은 정상적으로 품절 응답을 받았습니다.</dd></div>
+            </dl>
           </section>
           <section class="project-case" aria-labelledby="clutch-case-2">
             <header class="case-heading"><span aria-hidden="true">02</span><div><h3 id="clutch-case-2">대량 데이터 검사에 일관된 조회 기준 적용</h3><p>사용자 약 100만 · 요청 약 350만 · 사용자 쿠폰 약 79만</p></div></header>
-            <dl class="case-stages"><div><dt>문제</dt><dd>많은 데이터를 검사하면서 실행이 겹치거나 조회 시점이 달라지면 결과 해석이 어려워집니다.</dd></div><div><dt>원인</dt><dd>검사 실행의 중복과 검사 중 데이터 변경은 서로 다른 문제이므로 각각 제어할 필요가 있었습니다.</dd></div><div class="solution"><dt>해결</dt><dd><strong>MySQL named lock과 읽기 전용 스냅샷</strong>을 적용했습니다. <strong>검사와 결과 저장 트랜잭션을 분리</strong>하고 중단된 실행 이력 복구를 구현했습니다.</dd></div><div><dt>평가</dt><dd>검증 데이터셋에서 중복·초과 발급·상태 불일치 등 <strong>정합성 위반 0건</strong>을 확인했습니다.</dd></div><div><dt>고찰</dt><dd>검사 결과는 해당 스냅샷과 검사 항목에 대한 결과입니다. 이후 발생한 변경까지 보장하는 수치는 아닙니다.</dd></div></dl>
+            <dl class="case-stages"><div><dt>문제</dt><dd>많은 데이터를 검사하면서 실행이 겹치거나 조회 시점이 달라지면 결과 해석이 어려워집니다.</dd></div><div><dt>원인</dt><dd>검사 실행의 중복과 검사 중 데이터 변경은 서로 다른 문제이므로 각각 제어할 필요가 있었습니다.</dd></div><div class="solution"><dt>해결</dt><dd><strong>MySQL named lock과 읽기 전용 스냅샷</strong>을 적용했습니다. <strong>검사와 결과 저장 트랜잭션을 분리</strong>하고 중단된 실행 이력 복구를 구현했습니다.</dd></div><div><dt>평가</dt><dd>검증 데이터셋에서 중복·초과 발급·상태 불일치 등 <strong>정합성 위반 0건</strong>을 확인했습니다.</dd></div></dl>
           </section>
           <section class="project-case" aria-labelledby="clutch-case-3">
             <header class="case-heading"><span aria-hidden="true">03</span><div><h3 id="clutch-case-3">검증부터 배포까지 변경 이력 연결</h3><p>GitHub Actions · Self-hosted Runner</p></div></header>
-            <dl class="case-stages"><div><dt>문제</dt><dd>변경이 반영될 때 테스트 결과와 배포 이력을 함께 확인할 수 있는 흐름이 필요했습니다.</dd></div><div><dt>원인</dt><dd>이슈, 브랜치, PR, 검증, 배포 기록이 분리되면 변경 원인을 역추적하기 어렵습니다.</dd></div><div class="solution"><dt>해결</dt><dd><strong>PR마다 MySQL·Redis 기반 테스트</strong>를 실행하고 dev 반영 시 <strong>Docker Compose로 자동 배포</strong>하도록 구성했습니다.</dd></div><div><dt>평가</dt><dd>Jira 이슈부터 브랜치, PR, 검증, 배포까지 변경 이력을 연결했습니다.</dd></div><div><dt>고찰</dt><dd>자동 배포 성공과 서비스 기능의 정상 동작은 별도 확인 대상입니다. 배포 자동화 자체를 무장애 운영의 근거로 해석하지 않습니다.</dd></div></dl>
+            <dl class="case-stages"><div><dt>문제</dt><dd>변경이 반영될 때 테스트 결과와 배포 이력을 함께 확인할 수 있는 흐름이 필요했습니다.</dd></div><div><dt>원인</dt><dd>이슈, 브랜치, PR, 검증, 배포 기록이 분리되면 변경 원인을 역추적하기 어렵습니다.</dd></div><div class="solution"><dt>해결</dt><dd><strong>PR마다 MySQL·Redis 기반 테스트</strong>를 실행하고 dev 반영 시 <strong>Docker Compose로 자동 배포</strong>하도록 구성했습니다.</dd></div><div><dt>평가</dt><dd>Jira 이슈부터 브랜치, PR, 검증, 배포까지 변경 이력을 연결했습니다.</dd></div></dl>
           </section>
         </div>
         <footer class="case-footer"><p><strong>사용 기술</strong>Java · Spring Boot · MySQL · Redis · Docker · GitHub Actions · k6</p><nav aria-label="CLUTCH 근거 자료"><a href="https://github.com/seok-cess/Clutch-BE/blob/dev/docs/07-verification/results/2026-08-30-coupon-20000-vu-load-test.md" target="_blank" rel="noreferrer">부하 테스트 보고서 ↗</a><a href="https://github.com/seok-cess/Clutch-BE/blob/dev/docs/07-verification/results/2026-08-26-coupon-integrity.md" target="_blank" rel="noreferrer">정합성 검증 결과 ↗</a><a href="https://github.com/seok-cess/Clutch-BE/blob/dev/docs/04-conventions/jira-github-workflow.md" target="_blank" rel="noreferrer">협업 흐름 문서 ↗</a></nav></footer>
@@ -250,11 +257,11 @@
         <div class="case-list">
           <section class="project-case" aria-labelledby="daenggo-case-1">
             <header class="case-heading"><span aria-hidden="true">01</span><div><h3 id="daenggo-case-1">인증을 토큰 발급부터 재발급까지 연결</h3><p>JWT · Refresh Token Rotation</p></div></header>
-            <dl class="case-stages"><div><dt>문제</dt><dd>로그인 이후에도 인증을 이어갈 수 있도록 토큰 재발급 흐름이 필요했습니다.</dd></div><div><dt>원인</dt><dd>Access Token 발급만으로는 만료 이후의 인증 유지와 Refresh Token 교체를 처리할 수 없습니다.</dd></div><div class="solution"><dt>해결</dt><dd>Access Token과 Refresh Token을 분리하고 <strong>재발급 시 Refresh Token도 교체</strong>하도록 구현했습니다.</dd></div><div><dt>평가</dt><dd>토큰 발급과 재발급을 연결하고 Refresh Token 회전 구조를 적용했습니다.</dd></div><div><dt>고찰</dt><dd>구현 범위를 정리한 결과이며, 토큰 재사용 공격 탐지나 동시 재발급 테스트 결과는 이 문서에 포함하지 않았습니다.</dd></div></dl>
+            <dl class="case-stages"><div><dt>문제</dt><dd>로그인 이후에도 인증을 이어갈 수 있도록 토큰 재발급 흐름이 필요했습니다.</dd></div><div><dt>원인</dt><dd>Access Token 발급만으로는 만료 이후의 인증 유지와 Refresh Token 교체를 처리할 수 없습니다.</dd></div><div class="solution"><dt>해결</dt><dd>Access Token과 Refresh Token을 분리하고 <strong>재발급 시 Refresh Token도 교체</strong>하도록 구현했습니다.</dd></div><div><dt>평가</dt><dd>토큰 발급과 재발급을 연결하고 Refresh Token 회전 구조를 적용했습니다.</dd></div></dl>
           </section>
           <section class="project-case" aria-labelledby="daenggo-case-2">
             <header class="case-heading"><span aria-hidden="true">02</span><div><h3 id="daenggo-case-2">회원 상태와 그룹 권한을 구분해 처리</h3><p>Kakao OAuth · 그룹 생명주기</p></div></header>
-            <dl class="case-stages"><div><dt>문제</dt><dd>카카오 인증 결과와 서비스 내 회원 상태, 그룹 권한을 연결해야 했습니다.</dd></div><div><dt>원인</dt><dd>외부 인증 성공만으로 서비스 가입 상태나 그룹 데이터 접근 권한이 결정되지는 않습니다.</dd></div><div class="solution"><dt>해결</dt><dd><strong>신규·기존 회원 흐름을 나누고</strong> 그룹 역할, 상태 전이, 데이터 공유 범위를 서비스 규칙에 맞게 설계했습니다.</dd></div><div><dt>평가</dt><dd>회원 상태별 로그인 처리와 <strong>그룹 역할·상태별 접근 범위</strong>를 구분했습니다.</dd></div><div><dt>고찰</dt><dd>권한 설계와 실제 요청 차단 검증은 구분해야 합니다. 여기에는 정량 테스트 결과를 추가하지 않았습니다.</dd></div></dl>
+            <dl class="case-stages"><div><dt>문제</dt><dd>카카오 인증 결과와 서비스 내 회원 상태, 그룹 권한을 연결해야 했습니다.</dd></div><div><dt>원인</dt><dd>외부 인증 성공만으로 서비스 가입 상태나 그룹 데이터 접근 권한이 결정되지는 않습니다.</dd></div><div class="solution"><dt>해결</dt><dd><strong>신규·기존 회원 흐름을 나누고</strong> 그룹 역할, 상태 전이, 데이터 공유 범위를 서비스 규칙에 맞게 설계했습니다.</dd></div><div><dt>평가</dt><dd>회원 상태별 로그인 처리와 <strong>그룹 역할·상태별 접근 범위</strong>를 구분했습니다.</dd></div></dl>
           </section>
         </div>
         <footer class="case-footer"><p><strong>사용 기술</strong>Java · Spring Boot · Spring Security · Spring Data JPA</p></footer>
@@ -271,11 +278,11 @@
         <div class="case-list">
           <section class="project-case" aria-labelledby="aideo-case-1">
             <header class="case-heading"><span aria-hidden="true">01</span><div><h3 id="aideo-case-1">단어 단위 타임스탬프로 음성과 자막 연결</h3><p>Whisper · MoviePy</p></div></header>
-            <dl class="case-stages"><div><dt>문제</dt><dd>생성한 음성에 맞춰 자막이 나타나도록 타이밍을 맞출 필요가 있었습니다.</dd></div><div><dt>원인</dt><dd>텍스트만으로는 실제 음성에서 각 단어가 재생되는 시점을 알 수 없습니다.</dd></div><div class="solution"><dt>해결</dt><dd><strong>Whisper word timestamp를 자막 배치 기준으로 사용</strong>하고 MoviePy로 이미지, 음성, 자막을 합성했습니다. 생성 결과는 S3 저장 흐름과 연결했습니다.</dd></div><div><dt>평가</dt><dd>단어 단위 타임스탬프를 자막에 반영하고 <strong>최종 영상 출력까지 이어지는 파이프라인</strong>을 구현했습니다.</dd></div><div><dt>고찰</dt><dd>자막 싱크 개선율이나 합성 시간 비교 수치는 현재 자료에 없으므로 구현 범위로 설명합니다.</dd></div></dl>
+            <dl class="case-stages"><div><dt>문제</dt><dd>생성한 음성에 맞춰 자막이 나타나도록 타이밍을 맞출 필요가 있었습니다.</dd></div><div><dt>원인</dt><dd>텍스트만으로는 실제 음성에서 각 단어가 재생되는 시점을 알 수 없습니다.</dd></div><div class="solution"><dt>해결</dt><dd><strong>Whisper word timestamp를 자막 배치 기준으로 사용</strong>하고 MoviePy로 이미지, 음성, 자막을 합성했습니다. 생성 결과는 S3 저장 흐름과 연결했습니다.</dd></div><div><dt>평가</dt><dd>단어 단위 타임스탬프를 자막에 반영하고 <strong>최종 영상 출력까지 이어지는 파이프라인</strong>을 구현했습니다.</dd></div></dl>
           </section>
           <section class="project-case" aria-labelledby="aideo-case-2">
             <header class="case-heading"><span aria-hidden="true">02</span><div><h3 id="aideo-case-2">외부 생성 요청의 동시 실행 수 제한</h3><p>Semaphore · 동시 실행 3개</p></div></header>
-            <dl class="case-stages"><div><dt>문제</dt><dd>여러 생성 요청이 한꺼번에 실행되는 상황을 제어할 필요가 있었습니다.</dd></div><div><dt>원인</dt><dd>외부 생성 작업을 제한 없이 실행하면 동시 요청 수가 늘어날 수 있습니다.</dd></div><div class="solution"><dt>해결</dt><dd>Semaphore를 적용해 <strong>동시에 실행하는 외부 생성 요청을 3개로 제한</strong>했습니다.</dd></div><div><dt>평가</dt><dd>동시 실행 수를 제어하는 처리 기준을 구현했습니다.</dd></div><div><dt>고찰</dt><dd>동시 실행 수 제한은 초당 요청 수 제한과 다릅니다. 외부 API 호출 한도 준수 여부는 별도로 확인할 항목입니다.</dd></div></dl>
+            <dl class="case-stages"><div><dt>문제</dt><dd>여러 생성 요청이 한꺼번에 실행되는 상황을 제어할 필요가 있었습니다.</dd></div><div><dt>원인</dt><dd>외부 생성 작업을 제한 없이 실행하면 동시 요청 수가 늘어날 수 있습니다.</dd></div><div class="solution"><dt>해결</dt><dd>Semaphore를 적용해 <strong>동시에 실행하는 외부 생성 요청을 3개로 제한</strong>했습니다.</dd></div><div><dt>평가</dt><dd>동시 실행 수를 제어하는 처리 기준을 구현했습니다.</dd></div></dl>
           </section>
         </div>
         <footer class="case-footer"><p><strong>사용 기술</strong>Python · FastAPI · Whisper · MoviePy · AWS S3</p></footer>
@@ -292,7 +299,7 @@
         <div class="case-list">
           <section class="project-case" aria-labelledby="ppurio-case-1">
             <header class="case-heading"><span aria-hidden="true">01</span><div><h3 id="ppurio-case-1">Firestore 접근 로직과 최근 메시지 정책 정리</h3><p>Firestore · 사용자별 최근 10개</p></div></header>
-            <dl class="case-stages"><div><dt>문제</dt><dd>생성한 메시지를 다시 조회할 수 있도록 저장하면서 반복되는 데이터 접근 코드를 정리할 필요가 있었습니다.</dd></div><div><dt>원인</dt><dd>여러 곳에 저장·조회 로직이 반복되면 같은 접근 동작을 여러 위치에서 관리해야 합니다.</dd></div><div class="solution"><dt>해결</dt><dd><strong>Firestore 접근 로직을 공통 클래스로 분리</strong>하고 사용자별 최근 메시지 10개를 유지하도록 구현했습니다.</dd></div><div><dt>평가</dt><dd><strong>저장·조회 로직의 중복을 줄이고</strong> 최근 생성 결과를 다시 확인할 수 있는 저장 정책을 구성했습니다.</dd></div><div><dt>고찰</dt><dd>최근 10개 유지 정책은 구현 범위이며, 동시 저장 상황의 개수 보장에 관한 테스트 수치는 포함하지 않았습니다.</dd></div></dl>
+            <dl class="case-stages"><div><dt>문제</dt><dd>생성한 메시지를 다시 조회할 수 있도록 저장하면서 반복되는 데이터 접근 코드를 정리할 필요가 있었습니다.</dd></div><div><dt>원인</dt><dd>여러 곳에 저장·조회 로직이 반복되면 같은 접근 동작을 여러 위치에서 관리해야 합니다.</dd></div><div class="solution"><dt>해결</dt><dd><strong>Firestore 접근 로직을 공통 클래스로 분리</strong>하고 사용자별 최근 메시지 10개를 유지하도록 구현했습니다.</dd></div><div><dt>평가</dt><dd><strong>저장·조회 로직의 중복을 줄이고</strong> 최근 생성 결과를 다시 확인할 수 있는 저장 정책을 구성했습니다.</dd></div></dl>
           </section>
         </div>
         <footer class="case-footer"><p><strong>사용 기술</strong>Firebase Firestore</p></footer>
